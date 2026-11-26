@@ -15,3 +15,8 @@ export const unlikeTweet = async (tweetId: string) => {
   const response = await api.delete(`/tweets/${tweetId}/like`);
   return response.data;
 };
+
+export const createTweet = async (content: string) => {
+  const response = await api.post(`/tweets`, {content});
+  return response.data;
+};

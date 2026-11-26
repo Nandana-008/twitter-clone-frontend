@@ -1,14 +1,23 @@
 import { useState, useEffect, useRef } from "react";
-import { getTweets, likeTweet, unlikeTweet } from "@/services/tweetService";
+import {
+  getTweets,
+  likeTweet,
+  unlikeTweet,
+  createTweet,
+} from "@/services/tweetService";
 import type { Tweet } from "@/types/tweet";
-import { Heart } from "lucide-react";
+import TweetComposer from "@/components/tweet/TweetComposer";
+import TweetCard from "@/components/tweet/TweetCard";
 
 function HomePage() {
   const [tweets, setTweets] = useState<Tweet[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [isLiking, setIsLiking] = useState<boolean>(false);
+  const [tweetContent, setTweetContent] = useState<string>("");
+  const [isPosting, setIsPosting] = useState<boolean>(false);
   const isLikingRef = useRef<boolean>(false);
+  const isPostingRef = useRef<boolean>(false);
 
   useEffect(() => {
     let ignore = false;
@@ -37,7 +46,7 @@ function HomePage() {
   }, []);
 
   const handleLike = async (tweet: Tweet) => {
-    if (isLikingRef.current) {
+    if (isLikingRef.current || isPostingRef.current) {
       return;
     }
     isLikingRef.current = true;
@@ -74,46 +83,63 @@ function HomePage() {
     }
   };
 
+  const handleCreateTweet = async () => {
+    if (
+      isPostingRef.current ||
+      tweetContent.trim() === "" ||
+      isLikingRef.current
+    ) {
+      return;
+    }
+    isPostingRef.current = true;
+
+    try {
+      setIsPosting(true);
+      await createTweet(tweetContent);
+      setTweetContent("");
+      try {
+        const updatedTweetsResponse = await getTweets();
+        setTweets(updatedTweetsResponse.data);
+      } catch (error) {
+        console.error(
+          "Tweet created successfully, but failed to refresh timeline",
+          error,
+        );
+      }
+    } catch (error) {
+      console.error("Failed to create tweet", error);
+    } finally {
+      setIsPosting(false);
+      isPostingRef.current = false;
+    }
+  };
+
   if (isLoading) return <p>Loading tweets...</p>;
   if (error) return <p>{error}</p>;
 
   return (
     <div className="max-w-2xl mx-auto px-4">
+      <TweetComposer
+        tweetContent={tweetContent}
+        setTweetContent={setTweetContent}
+        isPosting={isPosting}
+        handleCreateTweet={handleCreateTweet}
+        isLiking={isLiking}
+      />
+
       <p>Number of tweets : {tweets.length}</p>
+
       {tweets.length === 0 ? (
         <p>There are no tweets yet</p>
       ) : (
         <ul className="space-y-4">
           {tweets.map((tweet) => (
-            <li key={tweet.id} className="p-4 border rounded-lg">
-              <div className="flex items-center gap-2">
-                <p className="font-semibold text-base">
-                  {tweet.author.displayName}
-                </p>
-                <p className="text-sm text-gray-500">
-                  @{tweet.author.username}
-                </p>
-              </div>
-              <p className="mt-2">{tweet.content}</p>
-              <p className="text-sm text-gray-500 mt-3 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleLike(tweet);
-                  }}
-                  disabled={isLiking}
-                  aria-label={tweet.isLiked ? "Unlike tweet" : "Like tweet"}
-                >
-                  <Heart
-                    className={`w-4 h-4 ${tweet.isLiked ? "text-red-500 fill-red-500" : "text-gray-500"}`}
-                  />
-                </button>
-                {tweet.totalLikes} Likes
-              </p>
-              <p className="text-sm text-gray-500">
-                {new Date(tweet.createdAt).toLocaleString()}
-              </p>
-            </li>
+            <TweetCard
+              key={tweet.id}
+              tweet={tweet}
+              isLikeDisabled={isLiking || isPosting}
+              handleLike={handleLike}
+            />
           ))}
         </ul>
       )}
